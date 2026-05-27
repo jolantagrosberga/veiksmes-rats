@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="lv">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Radošais Rats — Jaunrade & Fantāzija</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #f5f3ee;
+    color: #1a1a2e;
+    font-family: Arial, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  header { text-align: center; padding: 22px 20px 6px; }
+  header h1 { font-family: Arial, sans-serif; font-size: clamp(1.5rem, 4.5vw, 2.5rem); font-weight: 900; color: #1a1a2e; }
+  header p { color: #555; font-size: 0.95rem; margin-top: 4px; font-weight: bold; }
+  .main-area { display: flex; flex-direction: column; align-items: center; width: 100%; padding: 6px 20px 20px; }
+  .ring-labels { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; margin: 6px auto 6px; max-width: 620px; padding: 0 10px; }
+  .ring-label { display: flex; align-items: center; gap: 6px; background: #fff; border: 2px solid #ddd; border-radius: 20px; padding: 4px 12px; font-size: 0.78rem; font-weight: bold; color: #333; }
+  .ring-label .dot { width: 11px; height: 11px; border-radius: 50%; flex-shrink: 0; }
+  .wheel-wrapper { position: relative; width: min(580px, 94vw); height: min(580px, 94vw); margin: 8px auto; }
+  .pointer {
+    position: absolute; top: -16px; left: 50%; transform: translateX(-50%);
+    width: 0; height: 0;
+    border-left: 13px solid transparent; border-right: 13px solid transparent;
+    border-top: 26px solid #cc0000;
+    z-index: 100; filter: drop-shadow(0 2px 4px rgba(200,0,0,0.4));
+  }
+  canvas { border-radius: 50%; cursor: grab; display: block; box-shadow: 0 4px 30px rgba(0,0,0,0.18), 0 0 0 4px #fff; }
+  canvas:active { cursor: grabbing; }
+  .center-btn {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: 76px; height: 76px; border-radius: 50%;
+    background: linear-gradient(135deg, #e63946, #c1121f);
+    border: 4px solid #fff; cursor: pointer;
+    font-family: Arial, sans-serif; font-size: 0.82rem; color: #fff; font-weight: 900;
+    box-shadow: 0 4px 16px rgba(200,0,0,0.4);
+    transition: transform 0.15s, box-shadow 0.15s;
+    z-index: 50; text-align: center; line-height: 1.3;
+  }
+  .center-btn:hover { transform: translate(-50%,-50%) scale(1.1); }
+  .center-btn:active { transform: translate(-50%,-50%) scale(0.95); }
+  .result-panel { width: min(620px, 96vw); background: #fff; border: 2px solid #e0ddd8; border-radius: 18px; padding: 18px 22px; margin: 8px auto 24px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); }
+  .result-panel h2 { font-family: Arial, sans-serif; font-size: 1rem; color: #444; margin-bottom: 12px; font-weight: 900; text-transform: uppercase; letter-spacing: 1px; }
+  .result-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .result-item { display: flex; align-items: center; gap: 10px; background: #f9f8f5; border-radius: 10px; padding: 8px 12px; border-left: 4px solid transparent; }
+  .result-item.highlight { animation: popIn 0.35s cubic-bezier(0.175,0.885,0.32,1.275); }
+  @keyframes popIn { 0%{transform:scale(0.85);opacity:0} 100%{transform:scale(1);opacity:1} }
+  .ri-icon { font-size: 1.1rem; }
+  .ri-cat { font-size: 0.62rem; font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px; opacity: 0.75; font-family: Arial, sans-serif; }
+  .ri-val { font-size: 0.88rem; font-weight: bold; color: #1a1a2e; font-family: Arial, sans-serif; }
+  .spin-hint { text-align: center; color: #888; font-size: 0.82rem; font-weight: bold; margin-top: 10px; font-family: Arial, sans-serif; }
+</style>
+</head>
+<body>
+<header>
+  <h1>✨ Radošais Rats ✨</h1>
+  <p>Jaunrade &amp; Fantāzija Vizuālajā Mākslā &nbsp;·&nbsp; 6. klase</p>
+</header>
+<div class="main-area">
+  <div class="ring-labels" id="ringLabels"></div>
+  <div class="wheel-wrapper" id="wheelWrapper">
+    <div class="pointer"></div>
+    <canvas id="wheelCanvas"></canvas>
+    <button class="center-btn" id="spinBtn">GRIEZ!<br>🎲</button>
+  </div>
+  <div class="result-panel">
+    <h2>🎨 Jūsu kombinācija</h2>
+    <div class="result-grid" id="resultGrid"></div>
+    <div class="spin-hint" id="spinHint">Nospied "GRIEZ!" vai velc gredzenus ar pirkstu!</div>
+  </div>
+</div>
+<script>
+// Gaišas krāsas katram gredzenam, niansētas pa šķēlēm
+const RINGS = [
+  {
+    label: "Mākslas tehnika", icon: "🎨",
+    colors: ["#ffb3b8","#ff8fa3","#ffc2c7","#ff6b7a","#ffd6d9"],
+    items: ["Gleznošana","Kolāža","Veidošana","Zīmēšana",{display:"Zīmējums ar vienu līniju", lines:["Zīmējums","ar vienu līniju"]}]
+  },
+  {
+    label: "Krāsu noskaņa", icon: "🌈",
+    colors: ["#ffe066","#ffd633","#ffed99","#ffca00"],
+    items: ["Silta","Auksta","Pretkrāsas","Monohroma"]
+  },
+  {
+    label: "Tēma", icon: "🦋",
+    colors: ["#80c8f0","#5ab8ec","#a8d8f5","#3aa8e8","#c4e8f9"],
+    items: ["Zemūdens pasaule","Kosmoss","Burvju meži","Sapņu pilsēta","Abstrakcija"]
+  },
+  {
+    label: "Forma & struktūra", icon: "🔷",
+    colors: ["#ffc177","#ffad55","#ffd4a0","#ff9933"],
+    items: ["Organisks","Ģeometrisks","Abstrakts","Simetrisks"]
+  },
+  {
+    label: "Radošs izaicinājums", icon: "✨",
+    colors: ["#88e0a0","#66d485","#a8eab8","#44c866","#c2f0ce"],
+    items: ["Tikai 3 krāsas","Tekstūra no dabas","Ar acīm aizvērtām","Tikai līnijas","Bez taisnas līnijas"]
+  },
+  {
+    label: "Perspektīva", icon: "👁️",
+    colors: ["#d4a0e8","#c480dc","#e2bef0","#b060d0","#eeddf7"],
+    items: ["Putna skats","Pazemināts horizonts","Paaugstināts horizonts","Mikropasaule","Panorāma"]
+  },
+  {
+    label: "Iedvesmas avots", icon: "🌀",
+    colors: ["#c8c8c8","#b0b0b0","#d8d8d8","#a0a0a0","#e0e0e0","#bbbbbb"],
+    items: ["Mūzika","Emocija","Sapnis","Daba","Atmiņa","Kustība"]
+  }
+];
+
+function itemDisplay(item) { return typeof item==='string' ? item : item.display; }
+function itemLines(item)   { return typeof item==='string' ? [item] : item.lines; }
+
+const canvas = document.getElementById('wheelCanvas');
+const ctx = canvas.getContext('2d');
+const wrapper = document.getElementById('wheelWrapper');
+
+function getSize() { return Math.min(580, window.innerWidth * 0.94); }
+let SIZE = getSize();
+canvas.width = SIZE; canvas.height = SIZE;
+wrapper.style.width = SIZE+'px'; wrapper.style.height = SIZE+'px';
+let CX = SIZE/2, CY = SIZE/2;
+const CENTER_R = 42;
+const GAP = 3;
+
+function getRingBounds() {
+  const available = CX - CENTER_R - GAP*(RINGS.length+1) - 6;
+  const ringW = available / RINGS.length;
+  return RINGS.map((_,i) => ({
+    inner: CENTER_R + GAP*(i+1) + ringW*i,
+    outer: CENTER_R + GAP*(i+1) + ringW*(i+1)
+  }));
+}
+
+// angles[i] stores the rotation of ring i
+const angles    = RINGS.map(() => 0);
+const velocities= RINGS.map(() => 0);
+let dragging=false, dragRing=-1, lastAngle=0, lastTime=0, animFrame;
+
+function getAngle(x,y) { return Math.atan2(y-CY, x-CX); }
+
+function getRingIndex(x,y) {
+  const r = Math.sqrt((x-CX)**2+(y-CY)**2);
+  const b = getRingBounds();
+  for (let i=0;i<b.length;i++) if (r>=b[i].inner && r<=b[i].outer) return i;
+  return -1;
+}
+
+// Which slice index is at the top (under the pointer) for ring ri?
+function getSelectedIdx(ri) {
+  // Slice si occupies: [angles[ri] + sliceAngle*si - PI/2, angles[ri] + sliceAngle*(si+1) - PI/2)
+  // Pointer is at canvas angle -PI/2.
+  // Condition: angles[ri] + sliceAngle*si <= 0 < angles[ri] + sliceAngle*(si+1)
+  // => si = floor( (-angles[ri]) mod 2PI  /  sliceAngle )
+  const n = RINGS[ri].items.length;
+  const sliceAngle = (Math.PI*2) / n;
+  let a = (-angles[ri]) % (Math.PI*2);
+  if (a < 0) a += Math.PI*2;
+  return Math.floor(a / sliceAngle) % n;
+}
+
+function getSelected(ri) { return RINGS[ri].items[getSelectedIdx(ri)]; }
+
+// ---- Text rendering ----
+function fitFontSize(text, maxW, maxSz) {
+  let sz = maxSz;
+  ctx.font = 'bold '+sz+'px Arial';
+  while (ctx.measureText(text).width > maxW && sz > 6) { sz -= 0.5; ctx.font='bold '+sz+'px Arial'; }
+  return sz;
+}
+
+function drawCurvedLine(text, r, midA, maxArcW, fontSize) {
+  ctx.font = 'bold '+fontSize+'px Arial';
+  const chars = text.split('');
+  const widths = chars.map(c => ctx.measureText(c).width);
+  const totalW = widths.reduce((a,b)=>a+b, 0);
+  const totalAngle = totalW / r;
+  let ca = midA - totalAngle/2;
+  ctx.fillStyle = '#1a1a2e';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  chars.forEach(ch => {
+    const cw = ctx.measureText(ch).width;
+    const a = ca + cw/(2*r);
+    ctx.save();
+    ctx.translate(CX+Math.cos(a)*r, CY+Math.sin(a)*r);
+    ctx.rotate(a + Math.PI/2);
+    ctx.fillText(ch, 0, 0);
+    ctx.restore();
+    ca += cw/r;
+  });
+}
+
+function drawCurvedText(item, inner, outer, midA, maxArcW) {
+  const lines = itemLines(item);
+  const ringH = outer - inner;
+  ctx.shadowColor = 'rgba(255,255,255,0.8)';
+  ctx.shadowBlur = 3;
+  if (lines.length > 1) {
+    const maxSz = Math.min(10, ringH*0.26);
+    const r1 = inner + ringH*0.3;
+    const r2 = inner + ringH*0.7;
+    const sz1 = fitFontSize(lines[0], maxArcW*0.9, maxSz);
+    const sz2 = fitFontSize(lines[1], maxArcW*0.9, maxSz);
+    drawCurvedLine(lines[0], r1, midA, maxArcW*0.9, sz1);
+    drawCurvedLine(lines[1], r2, midA, maxArcW*0.9, sz2);
+  } else {
+    const maxSz = Math.min(13, ringH*0.5);
+    const r = (inner+outer)/2;
+    const sz = fitFontSize(lines[0], maxArcW, maxSz);
+    drawCurvedLine(lines[0], r, midA, maxArcW, sz);
+  }
+  ctx.shadowBlur = 0;
+}
+
+// ---- Draw ----
+function drawWheel() {
+  ctx.clearRect(0, 0, SIZE, SIZE);
+  // Background
+  ctx.beginPath(); ctx.arc(CX,CY,CX-2,0,Math.PI*2);
+  ctx.fillStyle='#f5f3ee'; ctx.fill();
+
+  const bounds = getRingBounds();
+
+  RINGS.forEach((ring, ri) => {
+    const {inner, outer} = bounds[ri];
+    const n = ring.items.length;
+    const sliceAngle = (Math.PI*2)/n;
+    const selIdx = getSelectedIdx(ri);
+
+    ring.items.forEach((item, si) => {
+      const startA = angles[ri] + sliceAngle*si - Math.PI/2;
+      const endA   = startA + sliceAngle;
+      const midA   = (startA+endA)/2;
+
+      ctx.beginPath();
+      ctx.arc(CX,CY,outer,startA,endA);
+      ctx.arc(CX,CY,inner,endA,startA,true);
+      ctx.closePath();
+      ctx.fillStyle = ring.colors[si % ring.colors.length];
+      ctx.fill();
+
+      // Dividers
+      ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Selected slice: white border highlight
+      if (si === selIdx) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(CX,CY,outer,startA,endA);
+        ctx.arc(CX,CY,inner,endA,startA,true);
+        ctx.closePath();
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Text
+      const maxArcW = sliceAngle * (inner+outer)/2 * 0.86;
+      ctx.save();
+      drawCurvedText(item, inner, outer, midA, maxArcW);
+      ctx.restore();
+    });
+  });
+
+  // Outer ring border
+  ctx.beginPath(); ctx.arc(CX,CY,CX-2,0,Math.PI*2);
+  ctx.strokeStyle='#bbb'; ctx.lineWidth=3; ctx.stroke();
+
+  // Center circle
+  ctx.beginPath(); ctx.arc(CX,CY,CENTER_R,0,Math.PI*2);
+  ctx.fillStyle='#fff'; ctx.fill();
+  ctx.strokeStyle='#ddd'; ctx.lineWidth=2; ctx.stroke();
+
+  // Red pointer line from top edge to center
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(CX, 2);
+  ctx.lineTo(CX, CY);
+  ctx.strokeStyle = '#cc0000';
+  ctx.lineWidth = 2.5;
+  ctx.setLineDash([6, 4]);
+  ctx.globalAlpha = 0.7;
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.globalAlpha = 1;
+  ctx.restore();
+}
+
+// ---- Result panel ----
+function updateResult() {
+  const grid = document.getElementById('resultGrid');
+  grid.innerHTML = '';
+  RINGS.forEach((ring,ri) => {
+    const item = getSelected(ri);
+    const div = document.createElement('div');
+    div.className = 'result-item highlight';
+    div.style.borderLeftColor = ring.colors[0];
+    div.innerHTML = `
+      <span class="ri-icon">${ring.icon}</span>
+      <div>
+        <div class="ri-cat" style="color:#555">${ring.label}</div>
+        <div class="ri-val">${itemDisplay(item)}</div>
+      </div>`;
+    grid.appendChild(div);
+  });
+  document.getElementById('spinHint').textContent = '✅ Kombinācija gatava! Groziet vēlreiz pēc vajadzības.';
+}
+
+// ---- Physics: simple friction, NO snap ----
+function physicsLoop() {
+  let anyMoving = false;
+  const friction = 0.975;
+  RINGS.forEach((_,ri) => {
+    if (ri === dragRing && dragging) return;
+    if (Math.abs(velocities[ri]) > 0.0003) {
+      angles[ri] += velocities[ri];
+      velocities[ri] *= friction;
+      anyMoving = true;
+    } else {
+      velocities[ri] = 0;
+    }
+  });
+  drawWheel();
+  if (anyMoving || dragging) {
+    animFrame = requestAnimationFrame(physicsLoop);
+  } else {
+    // Stopped naturally — just show result where it landed
+    updateResult();
+  }
+}
+
+function startLoop() {
+  cancelAnimationFrame(animFrame);
+  animFrame = requestAnimationFrame(physicsLoop);
+}
+
+// ---- Input ----
+function getPos(e) {
+  const rect = canvas.getBoundingClientRect();
+  const sx = SIZE/rect.width, sy = SIZE/rect.height;
+  if (e.touches) return {x:(e.touches[0].clientX-rect.left)*sx, y:(e.touches[0].clientY-rect.top)*sy};
+  return {x:(e.clientX-rect.left)*sx, y:(e.clientY-rect.top)*sy};
+}
+
+canvas.addEventListener('mousedown', onStart);
+canvas.addEventListener('touchstart', onStart, {passive:true});
+function onStart(e) {
+  const pos = getPos(e);
+  dragRing = getRingIndex(pos.x, pos.y);
+  if (dragRing < 0) return;
+  cancelAnimationFrame(animFrame);
+  dragging = true;
+  lastAngle = getAngle(pos.x, pos.y);
+  lastTime = Date.now();
+  velocities[dragRing] = 0;
+}
+
+window.addEventListener('mousemove', onMove);
+window.addEventListener('touchmove', onMove, {passive:true});
+function onMove(e) {
+  if (!dragging || dragRing < 0) return;
+  const pos = getPos(e);
+  const a = getAngle(pos.x, pos.y);
+  let delta = a - lastAngle;
+  if (delta >  Math.PI) delta -= Math.PI*2;
+  if (delta < -Math.PI) delta += Math.PI*2;
+  const now = Date.now();
+  const dt = now - lastTime || 16;
+  velocities[dragRing] = delta / dt * 16;
+  angles[dragRing] += delta;
+  lastAngle = a; lastTime = now;
+  drawWheel();
+}
+
+window.addEventListener('mouseup', onEnd);
+window.addEventListener('touchend', onEnd);
+function onEnd() { dragging = false; dragRing = -1; startLoop(); }
+
+document.getElementById('spinBtn').addEventListener('click', () => {
+  cancelAnimationFrame(animFrame);
+  RINGS.forEach((_,ri) => {
+    const dir = Math.random() > 0.5 ? 1 : -1;
+    velocities[ri] = dir * (0.20 + Math.random() * 0.30);
+  });
+  document.getElementById('spinHint').textContent = '🌀 Grozās...';
+  startLoop();
+});
+
+function buildLabels() {
+  const c = document.getElementById('ringLabels');
+  c.innerHTML = '';
+  RINGS.forEach(ring => {
+    const el = document.createElement('div');
+    el.className = 'ring-label';
+    el.innerHTML = `<span class="dot" style="background:${ring.colors[0]}"></span>${ring.icon} ${ring.label}`;
+    c.appendChild(el);
+  });
+}
+
+window.addEventListener('resize', () => {
+  SIZE = getSize();
+  canvas.width = SIZE; canvas.height = SIZE;
+  wrapper.style.width = SIZE+'px'; wrapper.style.height = SIZE+'px';
+  CX = SIZE/2; CY = SIZE/2;
+  drawWheel();
+});
+
+buildLabels();
+updateResult();
+drawWheel();
+</script>
+</body>
+</html>
