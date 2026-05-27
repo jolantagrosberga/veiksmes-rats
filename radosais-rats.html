@@ -22,7 +22,7 @@
   .ring-labels { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; margin: 6px auto 6px; max-width: 620px; padding: 0 10px; }
   .ring-label { display: flex; align-items: center; gap: 6px; background: #fff; border: 2px solid #ddd; border-radius: 20px; padding: 4px 12px; font-size: 0.78rem; font-weight: bold; color: #333; }
   .ring-label .dot { width: 11px; height: 11px; border-radius: 50%; flex-shrink: 0; }
-  .wheel-wrapper { position: relative; width: min(580px, 94vw); height: min(580px, 94vw); margin: 8px auto; }
+  .wheel-wrapper { position: relative; width: 520px; height: 520px; margin: 8px auto; max-width: 94vw; }
   .pointer {
     position: absolute; top: -16px; left: 50%; transform: translateX(-50%);
     width: 0; height: 0;
@@ -59,7 +59,7 @@
 <body>
 <header>
   <h1>✨ Radošais Rats ✨</h1>
-  <p>Jaunrade &amp; Fantāzija Vizuālajā Mākslā &nbsp;·&nbsp; 6. klase</p>
+  <p>Jaunrade un fantāzija vizuālajā mākslā &nbsp;·&nbsp; 5. klase</p>
 </header>
 <div class="main-area">
   <div class="ring-labels" id="ringLabels"></div>
@@ -113,22 +113,27 @@ const RINGS = [
     items: ["Mūzika","Emocija","Sapnis","Daba","Atmiņa","Kustība"]
   }
 ];
-
+ 
 function itemDisplay(item) { return typeof item==='string' ? item : item.display; }
 function itemLines(item)   { return typeof item==='string' ? [item] : item.lines; }
-
+ 
 const canvas = document.getElementById('wheelCanvas');
 const ctx = canvas.getContext('2d');
 const wrapper = document.getElementById('wheelWrapper');
-
-function getSize() { return Math.min(580, window.innerWidth * 0.94); }
+ 
+function getSize() {
+  // Use wrapper actual rendered width for reliability
+  const w = wrapper.getBoundingClientRect().width;
+  return w > 100 ? Math.floor(w) : Math.min(520, window.innerWidth * 0.92);
+}
 let SIZE = getSize();
 canvas.width = SIZE; canvas.height = SIZE;
+canvas.style.width = SIZE+'px'; canvas.style.height = SIZE+'px';
 wrapper.style.width = SIZE+'px'; wrapper.style.height = SIZE+'px';
 let CX = SIZE/2, CY = SIZE/2;
 const CENTER_R = 42;
 const GAP = 3;
-
+ 
 function getRingBounds() {
   const available = CX - CENTER_R - GAP*(RINGS.length+1) - 6;
   const ringW = available / RINGS.length;
@@ -137,21 +142,21 @@ function getRingBounds() {
     outer: CENTER_R + GAP*(i+1) + ringW*(i+1)
   }));
 }
-
+ 
 // angles[i] stores the rotation of ring i
 const angles    = RINGS.map(() => 0);
 const velocities= RINGS.map(() => 0);
 let dragging=false, dragRing=-1, lastAngle=0, lastTime=0, animFrame;
-
+ 
 function getAngle(x,y) { return Math.atan2(y-CY, x-CX); }
-
+ 
 function getRingIndex(x,y) {
   const r = Math.sqrt((x-CX)**2+(y-CY)**2);
   const b = getRingBounds();
   for (let i=0;i<b.length;i++) if (r>=b[i].inner && r<=b[i].outer) return i;
   return -1;
 }
-
+ 
 // Which slice index is at the top (under the pointer) for ring ri?
 function getSelectedIdx(ri) {
   // Slice si occupies: [angles[ri] + sliceAngle*si - PI/2, angles[ri] + sliceAngle*(si+1) - PI/2)
@@ -164,9 +169,9 @@ function getSelectedIdx(ri) {
   if (a < 0) a += Math.PI*2;
   return Math.floor(a / sliceAngle) % n;
 }
-
+ 
 function getSelected(ri) { return RINGS[ri].items[getSelectedIdx(ri)]; }
-
+ 
 // ---- Text rendering ----
 function fitFontSize(text, maxW, maxSz) {
   let sz = maxSz;
@@ -174,7 +179,7 @@ function fitFontSize(text, maxW, maxSz) {
   while (ctx.measureText(text).width > maxW && sz > 6) { sz -= 0.5; ctx.font='bold '+sz+'px Arial'; }
   return sz;
 }
-
+ 
 function drawCurvedLine(text, r, midA, maxArcW, fontSize) {
   ctx.font = 'bold '+fontSize+'px Arial';
   const chars = text.split('');
@@ -196,7 +201,7 @@ function drawCurvedLine(text, r, midA, maxArcW, fontSize) {
     ca += cw/r;
   });
 }
-
+ 
 function drawCurvedText(item, inner, outer, midA, maxArcW) {
   const lines = itemLines(item);
   const ringH = outer - inner;
@@ -218,39 +223,39 @@ function drawCurvedText(item, inner, outer, midA, maxArcW) {
   }
   ctx.shadowBlur = 0;
 }
-
+ 
 // ---- Draw ----
 function drawWheel() {
   ctx.clearRect(0, 0, SIZE, SIZE);
   // Background
   ctx.beginPath(); ctx.arc(CX,CY,CX-2,0,Math.PI*2);
   ctx.fillStyle='#f5f3ee'; ctx.fill();
-
+ 
   const bounds = getRingBounds();
-
+ 
   RINGS.forEach((ring, ri) => {
     const {inner, outer} = bounds[ri];
     const n = ring.items.length;
     const sliceAngle = (Math.PI*2)/n;
     const selIdx = getSelectedIdx(ri);
-
+ 
     ring.items.forEach((item, si) => {
       const startA = angles[ri] + sliceAngle*si - Math.PI/2;
       const endA   = startA + sliceAngle;
       const midA   = (startA+endA)/2;
-
+ 
       ctx.beginPath();
       ctx.arc(CX,CY,outer,startA,endA);
       ctx.arc(CX,CY,inner,endA,startA,true);
       ctx.closePath();
       ctx.fillStyle = ring.colors[si % ring.colors.length];
       ctx.fill();
-
+ 
       // Dividers
       ctx.strokeStyle = 'rgba(255,255,255,0.7)';
       ctx.lineWidth = 2;
       ctx.stroke();
-
+ 
       // Selected slice: white border highlight
       if (si === selIdx) {
         ctx.save();
@@ -263,7 +268,7 @@ function drawWheel() {
         ctx.stroke();
         ctx.restore();
       }
-
+ 
       // Text
       const maxArcW = sliceAngle * (inner+outer)/2 * 0.86;
       ctx.save();
@@ -271,16 +276,16 @@ function drawWheel() {
       ctx.restore();
     });
   });
-
+ 
   // Outer ring border
   ctx.beginPath(); ctx.arc(CX,CY,CX-2,0,Math.PI*2);
   ctx.strokeStyle='#bbb'; ctx.lineWidth=3; ctx.stroke();
-
+ 
   // Center circle
   ctx.beginPath(); ctx.arc(CX,CY,CENTER_R,0,Math.PI*2);
   ctx.fillStyle='#fff'; ctx.fill();
   ctx.strokeStyle='#ddd'; ctx.lineWidth=2; ctx.stroke();
-
+ 
   // Red pointer line from top edge to center
   ctx.save();
   ctx.beginPath();
@@ -295,7 +300,7 @@ function drawWheel() {
   ctx.globalAlpha = 1;
   ctx.restore();
 }
-
+ 
 // ---- Result panel ----
 function updateResult() {
   const grid = document.getElementById('resultGrid');
@@ -315,7 +320,7 @@ function updateResult() {
   });
   document.getElementById('spinHint').textContent = '✅ Kombinācija gatava! Groziet vēlreiz pēc vajadzības.';
 }
-
+ 
 // ---- Physics: simple friction, NO snap ----
 function physicsLoop() {
   let anyMoving = false;
@@ -338,12 +343,12 @@ function physicsLoop() {
     updateResult();
   }
 }
-
+ 
 function startLoop() {
   cancelAnimationFrame(animFrame);
   animFrame = requestAnimationFrame(physicsLoop);
 }
-
+ 
 // ---- Input ----
 function getPos(e) {
   const rect = canvas.getBoundingClientRect();
@@ -351,7 +356,7 @@ function getPos(e) {
   if (e.touches) return {x:(e.touches[0].clientX-rect.left)*sx, y:(e.touches[0].clientY-rect.top)*sy};
   return {x:(e.clientX-rect.left)*sx, y:(e.clientY-rect.top)*sy};
 }
-
+ 
 canvas.addEventListener('mousedown', onStart);
 canvas.addEventListener('touchstart', onStart, {passive:true});
 function onStart(e) {
@@ -364,7 +369,7 @@ function onStart(e) {
   lastTime = Date.now();
   velocities[dragRing] = 0;
 }
-
+ 
 window.addEventListener('mousemove', onMove);
 window.addEventListener('touchmove', onMove, {passive:true});
 function onMove(e) {
@@ -381,11 +386,11 @@ function onMove(e) {
   lastAngle = a; lastTime = now;
   drawWheel();
 }
-
+ 
 window.addEventListener('mouseup', onEnd);
 window.addEventListener('touchend', onEnd);
 function onEnd() { dragging = false; dragRing = -1; startLoop(); }
-
+ 
 document.getElementById('spinBtn').addEventListener('click', () => {
   cancelAnimationFrame(animFrame);
   RINGS.forEach((_,ri) => {
@@ -395,7 +400,7 @@ document.getElementById('spinBtn').addEventListener('click', () => {
   document.getElementById('spinHint').textContent = '🌀 Grozās...';
   startLoop();
 });
-
+ 
 function buildLabels() {
   const c = document.getElementById('ringLabels');
   c.innerHTML = '';
@@ -406,18 +411,27 @@ function buildLabels() {
     c.appendChild(el);
   });
 }
-
+ 
 window.addEventListener('resize', () => {
   SIZE = getSize();
   canvas.width = SIZE; canvas.height = SIZE;
+  canvas.style.width = SIZE+'px'; canvas.style.height = SIZE+'px';
   wrapper.style.width = SIZE+'px'; wrapper.style.height = SIZE+'px';
   CX = SIZE/2; CY = SIZE/2;
   drawWheel();
 });
-
+ 
 buildLabels();
-updateResult();
-drawWheel();
+// Small delay so wrapper renders before we measure it
+setTimeout(() => {
+  SIZE = getSize();
+  canvas.width = SIZE; canvas.height = SIZE;
+  canvas.style.width = SIZE+'px'; canvas.style.height = SIZE+'px';
+  wrapper.style.width = SIZE+'px'; wrapper.style.height = SIZE+'px';
+  CX = SIZE/2; CY = SIZE/2;
+  updateResult();
+  drawWheel();
+}, 50);
 </script>
 </body>
 </html>
